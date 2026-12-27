@@ -1,0 +1,38 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+today=$(date +%F)
+note="notes/$(date +%Y/%m)/$today.md"
+
+case "${1:-}" in
+  new|edit)
+    mkdir -p "$(dirname "$note")"
+    if [[ ! -e "$note" ]]; then
+      sed "s/{{DATE}}/$today/g" templates/daily.md > "$note"
+    fi
+    echo "$note"
+    if [[ "$1" == edit ]]; then
+      open -a TextEdit "$note"
+    fi
+    ;;
+  push)
+    shift
+    if [[ $# == 0 ]]; then set -- "$note"; fi
+    [[ "$(git branch --show-current)" == main ]] || { echo 'main 브랜치에서 실행하세요.'; exit 1; }
+    for file in "$@"; do
+      case "$file" in
+        *../*|*//*|*/./*) echo "경로를 확인하세요 $file"; exit 1 ;;
+        notes/*.md|assets/*) ;;
+        *) echo 'notes 안의 md 파일이나 assets 안의 첨부 파일을 지정하세요.'; exit 1 ;;
+      esac
+      [[ -f "$file" && ! -L "$file" ]] || { echo "파일이 없습니다. $file (오늘 기록은 ./til edit 으로 시작하세요)"; exit 1; }
+    done
+    export GIT_LITERAL_PATHSPECS=1
+    git add -- "$@"
+    if ! git diff --cached --quiet -- "$@"; then
+      git commit --only -m "TIL $today · $1" -- "$@"
+    fi
+    git push origin main
+    ;;
+  *) echo '사용법  ./til edit | ./til new | ./til push [파일 ...]' ;;
+esac
